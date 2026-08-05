@@ -1,0 +1,16 @@
+/repo/
+
+/workstation.env
+
+/cases/**/geometry/
+/cases/**/project/
+/cases/**/mesh/*
+!/cases/**/mesh/.gitkeep
+!/cases/**/mesh/*.geo
+/cases/**/runs/
+
+/.venv/
+/.conda/
+__pycache__/
+*.py[cod]
+.DS_Store

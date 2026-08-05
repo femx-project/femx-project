@@ -1,0 +1,95 @@
+format: femx-cfd-forward
+version: 3
+
+# 再計算時は、既存結果を上書きしないよう 001 を 002、003…へ変更。
+output:
+  directory: ../runs/001
+  every: 50
+  wall_shear_stress:
+    boundary: wall
+    time_average: last_period
+
+# femxで作成したmesh/mesh.mshを読み込む。
+mesh:
+  path: ../mesh/mesh.msh
+  length_unit: m
+
+# 血液の密度と粘度。変更不要。
+fluid:
+  rho: 1050.0
+  mu: 0.0035
+
+# 0.48 sを1心拍とし、2心拍分を計算。計算安定性のためにdtは必要に応じて変更。
+time:
+  dt: 2.0e-04
+  end_time: 0.96
+
+# ソルバの詳細設定。変更不要。
+solver:
+  platform: cpu
+  backend: petsc
+  petsc_options: >-
+    -femx_mat_partitioning_type parmetis
+    -ksp_type fgmres
+    -pc_type asm
+    -pc_asm_overlap 2
+    -sub_pc_type ilu
+    -sub_pc_factor_levels 1
+    -sub_pc_factor_mat_ordering_type rcm
+    -ksp_rtol 1e-8
+    -ksp_max_it 1000
+    -ksp_gmres_restart 200
+    -ksp_error_if_not_converged
+
+# vessel A用の流入波形と境界条件。境界条件の名前は必要に応じて変更。
+boundary_conditions:
+- boundary: inlet
+  kind: velocity
+  source: analytic
+  normal: auto
+  profile:
+    kind: poisson
+    peak: 0.3777917036018679
+  waveform:
+    kind: harmonics
+    mean: 1.0
+    terms:
+    - kind: cos
+      order: 1
+      amplitude: 0.274
+    - kind: sin
+      order: 1
+      amplitude: -0.0985
+    - kind: cos
+      order: 2
+      amplitude: -0.0775
+    - kind: sin
+      order: 2
+      amplitude: -0.0837
+    - kind: cos
+      order: 3
+      amplitude: -0.0109
+    - kind: sin
+      order: 3
+      amplitude: 0.0108
+    - kind: cos
+      order: 4
+      amplitude: 0.00261
+    - kind: sin
+      order: 4
+      amplitude: -0.0106
+    - kind: cos
+      order: 5
+      amplitude: 0.00283
+    - kind: sin
+      order: 5
+      amplitude: -0.000736
+  period: 0.48
+- boundary: wall
+  kind: velocity
+  source: analytic
+  value: [0.0, 0.0, 0.0]
+- boundary: outlet
+  kind: pressure
+  source: analytic
+  value: 0.0
