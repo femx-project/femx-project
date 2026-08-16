@@ -10,12 +10,7 @@ cases/<physical-problem>/
 ```
 
 Each study YAML is a complete `femx-cfd` case that can be validated and run on
-its own. Study topics describe the question being investigated, such as
-`forward`, `linear-solver`, or `envar`; they are not tied to one implementation
-package or solver backend.
-
-The source `.geo` files and study YAML files are tracked. Generated meshes and
-run outputs are local artifacts and are ignored by Git.
+its own. 
 
 Pass the exact YAML file to the project scripts, for example:
 
