@@ -8,7 +8,7 @@ LAB_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../internal/common.sh"
 
 usage() {
-    echo "Usage: bash scripts/remote/fetch.sh CASE_PATH" >&2
+    echo "Usage: bash scripts/remote/fetch.sh CASE_YAML" >&2
 }
 
 if [[ $# -ne 1 ]]; then
@@ -21,16 +21,16 @@ require_command ssh
 load_workstation_config
 require_command rsync
 
-LOCAL_RUNS="$CASE_DIR/runs"
-REMOTE_CASE="$(remote_case_path)"
+LOCAL_RUNS="$CASE_ROOT/runs"
+REMOTE_CASE_ROOT="$(remote_case_root)"
 
-remote_ssh bash -s -- "$REMOTE_CASE" <<'REMOTE'
+remote_ssh bash -s -- "$REMOTE_CASE_ROOT" <<'REMOTE'
 set -euo pipefail
-case_dir="$1"
-shopt -s nullglob
-results=("$case_dir"/runs/*/result.json)
+case_root="$1"
+shopt -s nullglob globstar
+results=("$case_root"/runs/**/result.json)
 if ((${#results[@]} == 0)); then
-    echo "No completed result was found under $case_dir/runs." >&2
+    echo "No completed result was found under $case_root/runs." >&2
     echo "Check it first with scripts/remote/status.sh." >&2
     exit 1
 fi
@@ -38,7 +38,7 @@ REMOTE
 
 mkdir -p "$LOCAL_RUNS"
 rsync -av --rsh "$RSYNC_SHELL" --rsync-path "$REMOTE_RSYNC_COMMAND" \
-    "$STM_WORKSTATION:$REMOTE_CASE/runs/" "$LOCAL_RUNS/"
+    "$STM_WORKSTATION:$REMOTE_CASE_ROOT/runs/" "$LOCAL_RUNS/"
 
 echo
 echo "Downloaded results to: $LOCAL_RUNS"

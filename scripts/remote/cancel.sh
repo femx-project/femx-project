@@ -8,7 +8,7 @@ LAB_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../internal/common.sh"
 
 usage() {
-    echo "Usage: bash scripts/remote/cancel.sh CASE_PATH" >&2
+    echo "Usage: bash scripts/remote/cancel.sh CASE_YAML" >&2
 }
 
 if [[ $# -ne 1 ]]; then
@@ -23,12 +23,12 @@ if [[ "$STM_SCHEDULER" == "wsl-task" ]]; then
     require_command python3
 fi
 
-REMOTE_CASE="$(remote_case_path)"
+REMOTE_JOB_DIR="$(remote_job_path)"
 
 # Stop the Windows task first so that a queued WSL job cannot start after the
 # Linux-side process check.
 if [[ "$STM_SCHEDULER" == "wsl-task" ]]; then
-    TASK_NAME="$(remote_ssh bash -s -- "$REMOTE_CASE" <<'REMOTE'
+    TASK_NAME="$(remote_ssh bash -s -- "$REMOTE_JOB_DIR" <<'REMOTE'
 set -euo pipefail
 if [[ -f "$1/job.task" ]]; then
     cat "$1/job.task"
@@ -51,22 +51,22 @@ REMOTE
     fi
 fi
 
-remote_ssh bash -s -- "$REMOTE_CASE" <<'REMOTE'
+remote_ssh bash -s -- "$REMOTE_JOB_DIR" <<'REMOTE'
 set -euo pipefail
-case_dir="$1"
+job_dir="$1"
 
-if [[ ! -f "$case_dir/job.status" ]] || \
+if [[ ! -f "$job_dir/job.status" ]] || \
         ! grep -Eq '"state"[[:space:]]*:[[:space:]]*"(queued|running)"' \
-        "$case_dir/job.status"; then
-    echo "No queued or running calculation: $case_dir"
+        "$job_dir/job.status"; then
+    echo "No queued or running calculation: $job_dir"
     exit 0
 fi
 
-if [[ -f "$case_dir/job.pid" ]]; then
-    job_pid="$(<"$case_dir/job.pid")"
+if [[ -f "$job_dir/job.pid" ]]; then
+    job_pid="$(<"$job_dir/job.pid")"
     if [[ "$job_pid" =~ ^[0-9]+$ ]] && kill -0 "$job_pid" 2>/dev/null; then
         command_line="$(tr '\0' ' ' <"/proc/$job_pid/cmdline" 2>/dev/null || true)"
-        if [[ "$command_line" != *"$case_dir/run.sh"* ]]; then
+        if [[ "$command_line" != *"$job_dir/run.sh"* ]]; then
             echo "Refusing to stop unrelated PID $job_pid: $command_line" >&2
             exit 1
         fi
@@ -74,7 +74,7 @@ if [[ -f "$case_dir/job.pid" ]]; then
     fi
 fi
 
-printf '{"state":"cancelled"}\n' >"$case_dir/job.status"
-rm -f "$case_dir/job.pid" "$case_dir/job.task"
-echo "Cancelled: $case_dir"
+printf '{"state":"cancelled"}\n' >"$job_dir/job.status"
+rm -f "$job_dir/job.pid" "$job_dir/job.task"
+echo "Cancelled: $job_dir"
 REMOTE

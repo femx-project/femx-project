@@ -86,13 +86,13 @@ fi
 
 prepare_release_sources
 while IFS= read -r -d '' case_file; do
-    case_dir="${case_file%/conditions/case.yaml}"
+    case_dir="${case_file%%/studies/*}"
     mkdir -p \
         "$case_dir/geometry" \
         "$case_dir/project" \
         "$case_dir/mesh" \
         "$case_dir/runs"
-done < <(find "$LAB_ROOT/cases" -type f -path '*/conditions/case.yaml' -print0)
+done < <(find "$LAB_ROOT/cases" -type f -path '*/studies/*.yaml' -print0)
 
 echo "Building full local runtime at $STM_LOCAL_PREFIX"
 "$STM_LOCAL_CONDA" env update \
@@ -111,5 +111,5 @@ check_local_runtime
 echo
 echo "Local setup complete: $STM_LOCAL_PREFIX"
 echo "Launch Studio with: bash scripts/local/studio.sh"
-echo "Run CFD locally with: bash scripts/local/run.sh cases/papers/cmame/3d-vessel-a"
+echo "Run CFD locally with: bash scripts/local/run.sh cases/2d-cavity/studies/forward/re1000-petsc.yaml 4"
 echo "Recheck it later with: bash scripts/local/setup.sh --check"

@@ -2,17 +2,20 @@
 set -uo pipefail
 
 # remote/submit.sh transfers this helper as run.sh. It is not invoked directly.
-if [[ $# -ne 3 ]]; then
-    echo "Usage: run.sh CASE_DIR CFD_PREFIX MPI_PROCESSES" >&2
+if [[ $# -ne 4 ]]; then
+    echo "Usage: run.sh CASE_FILE JOB_DIR CFD_PREFIX MPI_PROCESSES" >&2
     exit 2
 fi
 
-CASE_DIR="$1"
-CFD_PREFIX="$2"
-MPI_PROCESSES="$3"
-STATUS="$CASE_DIR/job.status"
-PID_FILE="$CASE_DIR/job.pid"
-LOG="$CASE_DIR/job.log"
+CASE_FILE="$1"
+JOB_DIR="$2"
+CFD_PREFIX="$3"
+MPI_PROCESSES="$4"
+STATUS="$JOB_DIR/job.status"
+PID_FILE="$JOB_DIR/job.pid"
+LOG="$JOB_DIR/job.log"
+
+mkdir -p "$JOB_DIR"
 
 write_status() {
     printf '%s\n' "$1" >"$STATUS"
@@ -35,9 +38,8 @@ write_status '{"state":"running"}'
 : >"$LOG"
 
 if (
-    cd "$CASE_DIR"
     "$CFD_PREFIX/bin/mpiexec" -n "$MPI_PROCESSES" \
-        "$CFD_PREFIX/bin/femx-cfd" run conditions/case.yaml
+        "$CFD_PREFIX/bin/femx-cfd" run "$CASE_FILE"
 ) >>"$LOG" 2>&1; then
     exit_code=0
     state=complete

@@ -38,19 +38,33 @@ resolve_case_path() {
         candidate="$LAB_ROOT/cases/$input"
     fi
 
-    if [[ ! -d "$candidate" ]]; then
-        die "Case directory does not exist: $candidate"
+    if [[ -d "$candidate" ]]; then
+        candidate="$candidate/conditions/case.yaml"
+    fi
+    if [[ ! -f "$candidate" ]]; then
+        die "Case YAML does not exist: $candidate"
+    fi
+    if [[ "$candidate" != *.yaml && "$candidate" != *.yml ]]; then
+        die "Case file must end with .yaml or .yml: $candidate"
     fi
 
     cases_root="$(cd -- "$LAB_ROOT/cases" && pwd -P)"
-    CASE_DIR="$(cd -- "$candidate" && pwd -P)"
-    if [[ "$CASE_DIR" != "$cases_root/"* ]]; then
-        die "Case directory must be under $cases_root: $CASE_DIR"
+    CASE_FILE_DIR="$(cd -- "$(dirname -- "$candidate")" && pwd -P)"
+    CASE_FILE="$CASE_FILE_DIR/$(basename -- "$candidate")"
+    if [[ "$CASE_FILE" != "$cases_root/"* ]]; then
+        die "Case YAML must be under $cases_root: $CASE_FILE"
     fi
 
-    CASE_RELATIVE_PATH="${CASE_DIR#"$cases_root/"}"
-    CASE_NAME="${CASE_RELATIVE_PATH##*/}"
-    CASE_PATH="cases/$CASE_RELATIVE_PATH"
+    CASE_RELATIVE_FILE="${CASE_FILE#"$cases_root/"}"
+    if [[ "$CASE_RELATIVE_FILE" != */* ]]; then
+        die "Case YAML must be inside a physical-problem directory."
+    fi
+    CASE_ROOT_NAME="${CASE_RELATIVE_FILE%%/*}"
+    CASE_ROOT="$cases_root/$CASE_ROOT_NAME"
+    CASE_NAME="$(basename -- "$CASE_FILE")"
+    CASE_NAME="${CASE_NAME%.*}"
+    CASE_JOB_RELATIVE="${CASE_RELATIVE_FILE%.*}"
+    CASE_PATH="cases/$CASE_RELATIVE_FILE"
 }
 
 set_local_environment_defaults() {
@@ -76,7 +90,7 @@ load_local_config() {
         source "$config"
     fi
     set_local_environment_defaults
-    STM_LOCAL_MPI_PROCESSES="${STM_LOCAL_MPI_PROCESSES:-2}"
+    STM_LOCAL_MPI_PROCESSES="${STM_LOCAL_MPI_PROCESSES:-1}"
     if [[ ! "$STM_LOCAL_MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
         die "STM_LOCAL_MPI_PROCESSES must be a positive integer."
     fi
@@ -110,7 +124,7 @@ Create it with: cp workstation.example.env workstation.env"
     STM_REMOTE_RSYNC="${STM_REMOTE_RSYNC:-/usr/bin/rsync}"
     STM_REMOTE_CONDA="${STM_REMOTE_CONDA:-}"
     STM_SCHEDULER="${STM_SCHEDULER:-direct}"
-    STM_MPI_PROCESSES="${STM_MPI_PROCESSES:-10}"
+    STM_MPI_PROCESSES="${STM_MPI_PROCESSES:-1}"
     set_local_environment_defaults
 
     if [[ "$STM_REMOTE_ROOT" != /* || "$STM_REMOTE_ROOT" == "/" ]]; then
@@ -144,6 +158,14 @@ remote_ssh() {
         "${COMMAND_PREFIX_ARGS[@]}" "$@"
 }
 
-remote_case_path() {
-    printf '%s/cases/%s\n' "$STM_REMOTE_ROOT" "$CASE_RELATIVE_PATH"
+remote_case_root() {
+    printf '%s/cases/%s\n' "$STM_REMOTE_ROOT" "$CASE_ROOT_NAME"
+}
+
+remote_case_file() {
+    printf '%s/cases/%s\n' "$STM_REMOTE_ROOT" "$CASE_RELATIVE_FILE"
+}
+
+remote_job_path() {
+    printf '%s/.jobs/%s\n' "$STM_REMOTE_ROOT" "$CASE_JOB_RELATIVE"
 }

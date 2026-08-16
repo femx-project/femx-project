@@ -9,7 +9,7 @@ LAB_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../internal/common.sh"
 
 usage() {
-    echo "Usage: bash scripts/local/verify.sh CASE_PATH" >&2
+    echo "Usage: bash scripts/local/verify.sh CASE_YAML" >&2
 }
 
 if [[ $# -ne 1 ]]; then
@@ -25,24 +25,11 @@ if [[ ! -x "$STM_LOCAL_PREFIX/bin/femx-cfd" ]]; then
 Run: bash scripts/local/setup.sh"
 fi
 
-LOCAL_CASE_YAML="$CASE_DIR/conditions/case.yaml"
-LOCAL_MESH="$CASE_DIR/mesh/mesh.msh"
-
-if [[ ! -f "$LOCAL_CASE_YAML" ]]; then
-    die "Missing case file: $LOCAL_CASE_YAML"
-fi
-if [[ ! -f "$LOCAL_MESH" ]]; then
-    die "Missing mesh file: $LOCAL_MESH"
-fi
-
 echo "Checking case, mesh, Reynolds estimate, and inlet CFL estimate locally"
-(
-    cd "$CASE_DIR"
-    "$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
-        femx-cfd validate conditions/case.yaml
-    "$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
-        femx-cfd inspect conditions/case.yaml
-)
+"$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
+    femx-cfd validate "$CASE_FILE"
+"$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
+    femx-cfd inspect "$CASE_FILE"
 
 echo
 echo "Local verification complete: $CASE_PATH"

@@ -9,10 +9,10 @@ LAB_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../internal/common.sh"
 
 usage() {
-    echo "Usage: bash scripts/remote/submit.sh CASE_PATH" >&2
+    echo "Usage: bash scripts/remote/submit.sh CASE_YAML [MPI_PROCESSES]" >&2
 }
 
-if [[ $# -ne 1 ]]; then
+if [[ $# -lt 1 || $# -gt 2 ]]; then
     usage
     exit 2
 fi
@@ -20,17 +20,22 @@ resolve_case_path "$1"
 
 # Always verify the exact files that will be submitted, even if the student
 # already ran verify.sh separately.
-bash "$SCRIPT_DIR/verify.sh" "$CASE_DIR"
+bash "$SCRIPT_DIR/verify.sh" "$CASE_FILE"
 
 require_command ssh
 load_workstation_config
 require_command rsync
+MPI_PROCESSES="${2:-$STM_MPI_PROCESSES}"
+if [[ ! "$MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
+    die "MPI_PROCESSES must be a positive integer."
+fi
 if [[ "$STM_SCHEDULER" == "wsl-task" ]]; then
     require_command python3
 fi
 
-REMOTE_CASE="$(remote_case_path)"
-REMOTE_RUNNER="$REMOTE_CASE/run.sh"
+REMOTE_CASE_FILE="$(remote_case_file)"
+REMOTE_JOB_DIR="$(remote_job_path)"
+REMOTE_RUNNER="$REMOTE_JOB_DIR/run.sh"
 LOCAL_RUNNER="$SCRIPT_DIR/../internal/run-job.sh"
 
 RSYNC_ARGS=(-av --rsh "$RSYNC_SHELL" --rsync-path "$REMOTE_RSYNC_COMMAND")
@@ -39,30 +44,30 @@ rsync "${RSYNC_ARGS[@]}" "$LOCAL_RUNNER" \
 
 # Recheck active state immediately before queuing to close the gap between
 # verification and scheduling.
-remote_ssh bash -s -- "$REMOTE_CASE" <<'REMOTE'
+remote_ssh bash -s -- "$REMOTE_JOB_DIR" <<'REMOTE'
 set -euo pipefail
-case_dir="$1"
+job_dir="$1"
 
-if [[ -f "$case_dir/job.status" ]] && \
+if [[ -f "$job_dir/job.status" ]] && \
         grep -Eq '"state"[[:space:]]*:[[:space:]]*"(queued|running)"' \
-        "$case_dir/job.status"; then
+        "$job_dir/job.status"; then
     echo "A calculation is already queued or running." >&2
-    cat "$case_dir/job.status" >&2
+    cat "$job_dir/job.status" >&2
     exit 1
 fi
-if [[ -f "$case_dir/job.pid" ]]; then
-    previous_pid="$(<"$case_dir/job.pid")"
+if [[ -f "$job_dir/job.pid" ]]; then
+    previous_pid="$(<"$job_dir/job.pid")"
     if [[ "$previous_pid" =~ ^[0-9]+$ ]] && kill -0 "$previous_pid" 2>/dev/null; then
         echo "A calculation process is still running (PID $previous_pid)." >&2
         exit 1
     fi
 fi
-chmod +x "$case_dir/run.sh"
-printf '{"state":"queued"}\n' >"$case_dir/job.status"
+chmod +x "$job_dir/run.sh"
+printf '{"state":"queued"}\n' >"$job_dir/job.status"
 REMOTE
 
 mark_schedule_failed() {
-    remote_ssh bash -s -- "$REMOTE_CASE" <<'REMOTE' || true
+    remote_ssh bash -s -- "$REMOTE_JOB_DIR" <<'REMOTE' || true
 set -euo pipefail
 printf '{"state":"failed","message":"job scheduling failed"}\n' >"$1/job.status"
 REMOTE
@@ -70,31 +75,34 @@ REMOTE
 
 if [[ "$STM_SCHEDULER" == "direct" ]]; then
     if ! remote_ssh bash -s -- \
-            "$REMOTE_CASE" "$STM_CFD_PREFIX" "$STM_MPI_PROCESSES" <<'REMOTE'
+            "$REMOTE_CASE_FILE" "$REMOTE_JOB_DIR" "$STM_CFD_PREFIX" \
+            "$MPI_PROCESSES" <<'REMOTE'
 set -euo pipefail
-case_dir="$1"
-cfd_prefix="$2"
-mpi_processes="$3"
+case_file="$1"
+job_dir="$2"
+cfd_prefix="$3"
+mpi_processes="$4"
 
-rm -f "$case_dir/job.task"
-nohup setsid bash "$case_dir/run.sh" "$case_dir" "$cfd_prefix" "$mpi_processes" \
+rm -f "$job_dir/job.task"
+nohup setsid bash "$job_dir/run.sh" \
+    "$case_file" "$job_dir" "$cfd_prefix" "$mpi_processes" \
     </dev/null >/dev/null 2>&1 &
 job_pid=$!
-printf '%s\n' "$job_pid" >"$case_dir/job.pid"
-echo "Started $case_dir (PID $job_pid)"
+printf '%s\n' "$job_pid" >"$job_dir/job.pid"
+echo "Started $case_file (PID $job_pid)"
 REMOTE
     then
         mark_schedule_failed
         exit 1
     fi
 else
-    TASK_CASE_ID="${CASE_RELATIVE_PATH//\//-}"
+    TASK_CASE_ID="${CASE_JOB_RELATIVE//\//-}"
     TASK_NAME="stm-ii-$STM_WSL_USER-$TASK_CASE_ID"
-    remote_ssh bash -s -- "$REMOTE_CASE" "$TASK_NAME" <<'REMOTE'
+    remote_ssh bash -s -- "$REMOTE_JOB_DIR" "$TASK_NAME" <<'REMOTE'
 set -euo pipefail
 printf '%s\n' "$2" >"$1/job.task"
 REMOTE
-    TASK_ARGUMENTS="-d $STM_WSL_DISTRIBUTION -u $STM_WSL_USER -- setsid bash $REMOTE_RUNNER $REMOTE_CASE $STM_CFD_PREFIX $STM_MPI_PROCESSES"
+    TASK_ARGUMENTS="-d $STM_WSL_DISTRIBUTION -u $STM_WSL_USER -- setsid bash $REMOTE_RUNNER $REMOTE_CASE_FILE $REMOTE_JOB_DIR $STM_CFD_PREFIX $MPI_PROCESSES"
     POWERSHELL_SCRIPT=$(printf '%s\n' \
         '$ErrorActionPreference = "Stop"' \
         '$ProgressPreference = "SilentlyContinue"' \

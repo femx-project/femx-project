@@ -1,8 +1,8 @@
 // Two-dimensional unit-square lid-driven cavity.
 //
 // The 65 nodes on each edge produce a uniform 64 x 64 grid split into
-// first-order triangles. Reynolds number is set by conditions/case.yaml,
-// not by this geometry file.
+// first-order triangles. Reynolds number is set by a study YAML file, not by
+// this geometry file.
 
 SetFactory("Built-in");
 
