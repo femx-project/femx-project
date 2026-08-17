@@ -1,0 +1,7 @@
+name: femx-project-dev
+channels:
+  - conda-forge
+dependencies:
+  - pytest>=8
+  - pytest-qt>=4
+  - ruff=0.15.22

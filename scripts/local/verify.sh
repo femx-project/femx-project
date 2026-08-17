@@ -9,20 +9,29 @@ LAB_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/../internal/common.sh"
 
 usage() {
-    echo "Usage: bash scripts/local/verify.sh CASE_YAML" >&2
+    echo "Usage: bash scripts/local/verify.sh [--develop] CASE_YAML" >&2
 }
 
+LOCAL_PROFILE=stable
+if [[ "${1:-}" == "--develop" ]]; then
+    LOCAL_PROFILE=develop
+    shift
+fi
 if [[ $# -ne 1 ]]; then
     usage
     exit 2
 fi
 resolve_case_path "$1"
 
-load_local_config
+load_local_config "$LOCAL_PROFILE"
 require_local_conda
+SETUP_COMMAND="bash scripts/local/setup.sh"
+if [[ "$LOCAL_PROFILE" == "develop" ]]; then
+    SETUP_COMMAND+=" --develop"
+fi
 if [[ ! -x "$STM_LOCAL_PREFIX/bin/femx-cfd" ]]; then
     die "Local CFD runtime is missing: $STM_LOCAL_PREFIX/bin/femx-cfd
-Run: bash scripts/local/setup.sh"
+Run: $SETUP_COMMAND"
 fi
 
 echo "Checking case, mesh, Reynolds estimate, and inlet CFL estimate locally"

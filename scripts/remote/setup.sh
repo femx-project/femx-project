@@ -148,8 +148,8 @@ RSYNC_ARGS=(-az --delete --rsh "$RSYNC_SHELL" --rsync-path "$REMOTE_RSYNC_COMMAN
 RSYNC_EXCLUDES=(--exclude=.git --exclude=build --exclude=__pycache__ --exclude='*.pyc')
 
 echo "Uploading fixed release sources"
-rsync "${RSYNC_ARGS[@]}" "$LAB_ROOT/environment-remote.yml" \
-    "$STM_WORKSTATION:$REMOTE_SETUP_ROOT/environment-remote.yml"
+rsync "${RSYNC_ARGS[@]}" "$LAB_ROOT/environment.yml" \
+    "$STM_WORKSTATION:$REMOTE_SETUP_ROOT/environment.yml"
 rsync "${RSYNC_ARGS[@]}" "${RSYNC_EXCLUDES[@]}" \
     "$LAB_ROOT/repo/femx/" "$STM_WORKSTATION:$REMOTE_SOURCE_ROOT/femx/"
 rsync "${RSYNC_ARGS[@]}" "${RSYNC_EXCLUDES[@]}" \
@@ -168,7 +168,7 @@ setup_root="$3"
 
 "$conda_executable" env update \
     --prefix "$prefix" \
-    --file "$setup_root/environment-remote.yml" \
+    --file "$setup_root/environment.yml" \
     --prune
 "$conda_executable" run --no-capture-output --prefix "$prefix" \
     python -m pip install --force-reinstall --no-deps --no-build-isolation \

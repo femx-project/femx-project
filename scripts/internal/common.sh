@@ -68,8 +68,20 @@ resolve_case_path() {
 }
 
 set_local_environment_defaults() {
+    local profile="${1:-stable}"
+    local legacy_prefix="${STM_LOCAL_PREFIX:-}"
+
+    if [[ "$profile" != "stable" && "$profile" != "develop" ]]; then
+        die "Local profile must be stable or develop: $profile"
+    fi
+
     STM_LOCAL_CONDA="${STM_LOCAL_CONDA:-conda}"
-    STM_LOCAL_PREFIX="${STM_LOCAL_PREFIX:-$LAB_ROOT/.conda}"
+    STM_LOCAL_PROFILE="$profile"
+    if [[ "$profile" == "develop" ]]; then
+        STM_LOCAL_PREFIX="${STM_LOCAL_DEVELOP_PREFIX:-$LAB_ROOT/.conda-dev}"
+    else
+        STM_LOCAL_PREFIX="${STM_LOCAL_STABLE_PREFIX:-${legacy_prefix:-$LAB_ROOT/.conda}}"
+    fi
 
     if [[ "$STM_LOCAL_PREFIX" != /* || "$STM_LOCAL_PREFIX" == "/" ]]; then
         die "STM_LOCAL_PREFIX must be a safe absolute path other than /."
@@ -82,6 +94,8 @@ set_local_environment_defaults() {
 }
 
 load_local_config() {
+    local profile="${1:-stable}"
+
     # Keep accepting local overrides in workstation.env for compatibility. The
     # file is optional because local commands do not need workstation settings.
     local config="$LAB_ROOT/workstation.env"
@@ -89,7 +103,7 @@ load_local_config() {
         # shellcheck disable=SC1090
         source "$config"
     fi
-    set_local_environment_defaults
+    set_local_environment_defaults "$profile"
     STM_LOCAL_MPI_PROCESSES="${STM_LOCAL_MPI_PROCESSES:-1}"
     if [[ ! "$STM_LOCAL_MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
         die "STM_LOCAL_MPI_PROCESSES must be a positive integer."
