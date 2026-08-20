@@ -106,7 +106,7 @@ if [[ ! -x "$rsync_executable" ]]; then
     exit 1
 fi
 
-mkdir -p "$project_root" "$project_root/cases" "$project_root/repo"
+mkdir -p "$project_root" "$project_root/cases" "$project_root/repo/dev"
 REMOTE
 
 echo "Synchronizing project files"
@@ -135,7 +135,7 @@ ensure_repository() {
     local url="$2"
     local branch="$3"
     local recursive="$4"
-    local destination="$project_root/repo/$name"
+    local destination="$project_root/repo/dev/$name"
     local -a clone_args=(clone --branch "$branch" --single-branch)
 
     if [[ ! -e "$destination" ]]; then
@@ -180,10 +180,10 @@ REMOTE
         --exclude=.ruff_cache
     )
     for package in femx femx-cfd femx-ml femx-studio resolve; do
-        echo "Synchronizing repo/$package"
+        echo "Synchronizing repo/dev/$package"
         rsync "${SOURCE_RSYNC_ARGS[@]}" \
-            "$LAB_ROOT/repo/$package/" \
-            "$FEMX_REMOTE_HOST:$FEMX_REMOTE_ROOT/repo/$package/"
+            "$LAB_ROOT/repo/dev/$package/" \
+            "$FEMX_REMOTE_HOST:$FEMX_REMOTE_ROOT/repo/dev/$package/"
     done
 fi
 

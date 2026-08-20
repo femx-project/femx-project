@@ -53,15 +53,16 @@ prepare_release_sources() {
 
 prepare_develop_sources() {
     require_command git
+    mkdir -p "$LAB_ROOT/repo/dev"
 
     local package
     for package in femx femx-cfd femx-ml femx-studio; do
-        if [[ ! -d "$LAB_ROOT/repo/$package/.git" ]]; then
-            die "Development source repository is missing: $LAB_ROOT/repo/$package"
+        if [[ ! -d "$LAB_ROOT/repo/dev/$package/.git" ]]; then
+            die "Development source repository is missing: $LAB_ROOT/repo/dev/$package"
         fi
     done
 
-    local destination="$LAB_ROOT/repo/resolve"
+    local destination="$LAB_ROOT/repo/dev/resolve"
     if [[ ! -e "$destination" ]]; then
         git clone --branch "$RESOLVE_DEVELOP_BRANCH" --single-branch \
             "$RESOLVE_URL" "$destination"
