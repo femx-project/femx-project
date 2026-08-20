@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build and verify the full runtime on the workstation only.
+# Synchronize this project and build the stable or development runtime on
+# balthasar210. The actual build is delegated to local/setup.sh on the server
+# so local and remote CUDA/ReSolve/PETSc configurations cannot drift apart.
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 LAB_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 
@@ -13,121 +15,88 @@ source "$SCRIPT_DIR/../internal/setup-common.sh"
 source "$LAB_ROOT/versions.env"
 
 usage() {
-    echo "Usage: bash scripts/remote/setup.sh [--check]" >&2
+    echo "Usage: bash scripts/remote/setup.sh [--develop] [--check]" >&2
 }
 
-check_remote_runtime() {
-    remote_ssh bash -s -- \
-        "$STM_CFD_PREFIX" "$FEMX_VERSION" "$FEMX_CFD_VERSION" \
-        "$FEMX_STUDIO_VERSION" "$STM_REMOTE_RSYNC" <<'REMOTE'
-set -euo pipefail
-prefix="$1"
-femx_expected="${2#v}"
-cfd_expected="${3#v}"
-studio_expected="${4#v}"
-rsync_executable="$5"
-
-for executable in python femx-cfd femx-studio mpiexec; do
-    if [[ ! -x "$prefix/bin/$executable" ]]; then
-        echo "Missing runtime executable: $prefix/bin/$executable" >&2
-        exit 1
-    fi
+REMOTE_PROFILE=stable
+CHECK_ONLY=false
+for argument in "$@"; do
+    case "$argument" in
+        --develop)
+            REMOTE_PROFILE=develop
+            ;;
+        --check)
+            CHECK_ONLY=true
+            ;;
+        *)
+            usage
+            exit 2
+            ;;
+    esac
 done
-if ! command -v setsid >/dev/null 2>&1; then
-    echo "Required workstation command not found: setsid" >&2
-    exit 1
+
+require_command ssh
+load_remote_config "$REMOTE_PROFILE"
+
+remote_setup_command() {
+    remote_ssh bash -s -- \
+        "$FEMX_REMOTE_ROOT" \
+        "$FEMX_REMOTE_CONDA" \
+        "$FEMX_REMOTE_CUDA_ARCHITECTURES" \
+        "$FEMX_REMOTE_BUILD_JOBS" \
+        "$REMOTE_PROFILE" \
+        "$CHECK_ONLY" <<'REMOTE'
+set -euo pipefail
+project_root="$1"
+conda_executable="$2"
+cuda_architectures="$3"
+build_jobs="$4"
+profile="$5"
+check_only="$6"
+
+setup_args=()
+if [[ "$profile" == "develop" ]]; then
+    setup_args+=(--develop)
 fi
-if [[ ! -x "$rsync_executable" ]]; then
-    echo "Required workstation executable not found: $rsync_executable" >&2
-    exit 1
+if [[ "$check_only" == true ]]; then
+    setup_args+=(--check)
 fi
 
-"$prefix/bin/python" - "$femx_expected" "$cfd_expected" \
-    "$studio_expected" <<'PY'
-from importlib.metadata import version
-import sys
-
-import femx
-import femx_cfd
-import gmsh
-import PySide6
-import studio
-import vtk
-
-expected_femx, expected_cfd, expected_studio = sys.argv[1:]
-actual_femx = version("femx")
-actual_cfd = version("femx-cfd")
-actual_studio = version("femx-studio")
-if actual_femx != expected_femx:
-    raise SystemExit(f"femx: expected {expected_femx}, found {actual_femx}")
-if actual_cfd != expected_cfd:
-    raise SystemExit(f"femx-cfd: expected {expected_cfd}, found {actual_cfd}")
-if actual_studio != expected_studio:
-    raise SystemExit(
-        f"femx-studio: expected {expected_studio}, found {actual_studio}"
-    )
-if femx.SolverType.PETSC not in femx.solver_types():
-    raise SystemExit("femx PETSc backend is unavailable")
-print(f"femx: {actual_femx}")
-print(f"femx-cfd: {actual_cfd}")
-print(f"femx-studio: {actual_studio}")
-print("PETSc backend: available")
-print("Qt/VTK/Gmsh imports: available")
-PY
-"$prefix/bin/femx-cfd" --help >/dev/null
-"$prefix/bin/mpiexec" --version >/dev/null 2>&1
-echo "femx-cfd CLI: available"
-echo "femx-studio launcher: available"
-echo "MPI launcher: available"
-echo "Remote rsync: available"
+cd -- "$project_root"
+FEMX_LOCAL_CONDA="$conda_executable" \
+FEMX_LOCAL_STABLE_PREFIX="$project_root/.conda" \
+FEMX_LOCAL_DEVELOP_PREFIX="$project_root/.conda-dev" \
+FEMX_LOCAL_BUILD_JOBS="$build_jobs" \
+FEMX_CUDA_ARCHITECTURES="$cuda_architectures" \
+    bash scripts/local/setup.sh "${setup_args[@]}"
 REMOTE
 }
 
-if [[ $# -gt 1 ]]; then
-    usage
-    exit 2
-fi
-CHECK_ONLY=false
-if [[ $# -eq 1 ]]; then
-    if [[ "$1" != "--check" ]]; then
-        usage
-        exit 2
-    fi
-    CHECK_ONLY=true
-fi
-
-require_command ssh
-load_workstation_config
-
 if [[ "$CHECK_ONLY" == true ]]; then
-    echo "Checking full runtime on $STM_WORKSTATION"
-    check_remote_runtime
+    echo "Checking $REMOTE_PROFILE runtime on $FEMX_REMOTE_HOST"
+    remote_setup_command
     echo "Remote setup verification complete."
     exit 0
 fi
 
+require_command git
 require_command rsync
-: "${STM_REMOTE_CONDA:?Set STM_REMOTE_CONDA in workstation.env for setup}"
-if [[ "$STM_REMOTE_CONDA" != /* || "$STM_REMOTE_CONDA" == "/" ]]; then
-    die "STM_REMOTE_CONDA must be an absolute executable path."
+if [[ "$REMOTE_PROFILE" == "develop" ]]; then
+    prepare_develop_sources
 fi
-prepare_release_sources
 
-REMOTE_SETUP_ROOT="$STM_REMOTE_ROOT/.setup"
-REMOTE_SOURCE_ROOT="$REMOTE_SETUP_ROOT/source"
-REMOTE_CASES_ROOT="$STM_REMOTE_ROOT/cases"
-
-echo "Preparing setup area on $STM_WORKSTATION"
+echo "Preparing $FEMX_REMOTE_ROOT on $FEMX_REMOTE_HOST"
 remote_ssh bash -s -- \
-    "$REMOTE_SETUP_ROOT" "$REMOTE_SOURCE_ROOT" "$REMOTE_CASES_ROOT" \
-    "$STM_REMOTE_CONDA" "$STM_REMOTE_RSYNC" <<'REMOTE'
+    "$FEMX_REMOTE_ROOT" "$FEMX_REMOTE_CONDA" "$FEMX_REMOTE_RSYNC" <<'REMOTE'
 set -euo pipefail
-setup_root="$1"
-source_root="$2"
-cases_root="$3"
-conda_executable="$4"
-rsync_executable="$5"
+project_root="$1"
+conda_executable="$2"
+rsync_executable="$3"
 
+if [[ "$project_root" != /home/*/dev/femx-project ]]; then
+    echo "Refusing unexpected remote project root: $project_root" >&2
+    exit 1
+fi
 if [[ ! -x "$conda_executable" ]]; then
     echo "Remote Conda executable not found: $conda_executable" >&2
     exit 1
@@ -136,54 +105,95 @@ if [[ ! -x "$rsync_executable" ]]; then
     echo "Remote rsync executable not found: $rsync_executable" >&2
     exit 1
 fi
-mkdir -p \
-    "$setup_root" \
-    "$cases_root" \
-    "$source_root/femx" \
-    "$source_root/femx-cfd" \
-    "$source_root/femx-studio"
+
+mkdir -p "$project_root" "$project_root/cases" "$project_root/repo"
 REMOTE
 
-RSYNC_ARGS=(-az --delete --rsh "$RSYNC_SHELL" --rsync-path "$REMOTE_RSYNC_COMMAND")
-RSYNC_EXCLUDES=(--exclude=.git --exclude=build --exclude=__pycache__ --exclude='*.pyc')
+echo "Synchronizing project files"
+(
+    cd -- "$LAB_ROOT"
+    while IFS= read -r -d '' file; do
+        if [[ -e "$file" ]]; then
+            printf '%s\0' "$file"
+        fi
+    done < <(git ls-files -z --cached --others --exclude-standard)
+) | rsync -az --from0 --files-from=- --relative \
+    --rsh "$RSYNC_SHELL" --rsync-path "$FEMX_REMOTE_RSYNC" \
+    "$LAB_ROOT/" "$FEMX_REMOTE_HOST:$FEMX_REMOTE_ROOT/"
 
-echo "Uploading fixed release sources"
-rsync "${RSYNC_ARGS[@]}" "$LAB_ROOT/environment.yml" \
-    "$STM_WORKSTATION:$REMOTE_SETUP_ROOT/environment.yml"
-rsync "${RSYNC_ARGS[@]}" "${RSYNC_EXCLUDES[@]}" \
-    "$LAB_ROOT/repo/femx/" "$STM_WORKSTATION:$REMOTE_SOURCE_ROOT/femx/"
-rsync "${RSYNC_ARGS[@]}" "${RSYNC_EXCLUDES[@]}" \
-    "$LAB_ROOT/repo/femx-cfd/" "$STM_WORKSTATION:$REMOTE_SOURCE_ROOT/femx-cfd/"
-rsync "${RSYNC_ARGS[@]}" "${RSYNC_EXCLUDES[@]}" \
-    "$LAB_ROOT/repo/femx-studio/" \
-    "$STM_WORKSTATION:$REMOTE_SOURCE_ROOT/femx-studio/"
-
-echo "Building full remote runtime at $STM_CFD_PREFIX"
-remote_ssh bash -s -- \
-    "$STM_REMOTE_CONDA" "$STM_CFD_PREFIX" "$REMOTE_SETUP_ROOT" <<'REMOTE'
+if [[ "$REMOTE_PROFILE" == "develop" ]]; then
+    echo "Preparing development repositories on $FEMX_REMOTE_HOST"
+    remote_ssh bash -s -- "$FEMX_REMOTE_ROOT" <<'REMOTE'
 set -euo pipefail
-conda_executable="$1"
-prefix="$2"
-setup_root="$3"
+project_root="$1"
 
-"$conda_executable" env update \
-    --prefix "$prefix" \
-    --file "$setup_root/environment.yml" \
-    --prune
-"$conda_executable" run --no-capture-output --prefix "$prefix" \
-    python -m pip install --force-reinstall --no-deps --no-build-isolation \
-    "$setup_root/source/femx"
-"$conda_executable" run --no-capture-output --prefix "$prefix" \
-    python -m pip install --force-reinstall --no-deps --no-build-isolation \
-    "$setup_root/source/femx-cfd"
-"$conda_executable" run --no-capture-output --prefix "$prefix" \
-    python -m pip install --force-reinstall --no-deps --no-build-isolation \
-    "$setup_root/source/femx-studio"
+# shellcheck source=/dev/null
+source "$project_root/versions.env"
+
+ensure_repository() {
+    local name="$1"
+    local url="$2"
+    local branch="$3"
+    local recursive="$4"
+    local destination="$project_root/repo/$name"
+    local -a clone_args=(clone --branch "$branch" --single-branch)
+
+    if [[ ! -e "$destination" ]]; then
+        if [[ "$recursive" == true ]]; then
+            clone_args+=(--recursive)
+        fi
+        git "${clone_args[@]}" "$url" "$destination"
+    elif [[ ! -d "$destination/.git" ]]; then
+        echo "Existing remote source is not a Git repository: $destination" >&2
+        exit 1
+    fi
+
+    local actual_branch
+    actual_branch="$(git -C "$destination" branch --show-current)"
+    if [[ "$actual_branch" != "$branch" ]]; then
+        echo "$name is on '${actual_branch:-a detached HEAD}', expected '$branch'." >&2
+        exit 1
+    fi
+    if [[ "$recursive" == true ]]; then
+        git -C "$destination" submodule update --init --recursive
+    fi
+}
+
+ensure_repository femx "$FEMX_URL" "$FEMX_DEVELOP_BRANCH" true
+ensure_repository femx-cfd "$FEMX_CFD_URL" "$FEMX_CFD_DEVELOP_BRANCH" true
+ensure_repository femx-ml "$FEMX_ML_URL" "$FEMX_ML_DEVELOP_BRANCH" true
+ensure_repository femx-studio "$FEMX_STUDIO_URL" \
+    "$FEMX_STUDIO_DEVELOP_BRANCH" true
+ensure_repository resolve "$RESOLVE_URL" "$RESOLVE_DEVELOP_BRANCH" false
 REMOTE
 
-echo "Verifying full remote runtime"
-check_remote_runtime
+    SOURCE_RSYNC_ARGS=(
+        -az
+        --delete
+        --rsh "$RSYNC_SHELL"
+        --rsync-path "$FEMX_REMOTE_RSYNC"
+        --exclude=.git
+        --exclude=build
+        --exclude=__pycache__
+        --exclude='*.pyc'
+        --exclude=.pytest_cache
+        --exclude=.ruff_cache
+    )
+    for package in femx femx-cfd femx-ml femx-studio resolve; do
+        echo "Synchronizing repo/$package"
+        rsync "${SOURCE_RSYNC_ARGS[@]}" \
+            "$LAB_ROOT/repo/$package/" \
+            "$FEMX_REMOTE_HOST:$FEMX_REMOTE_ROOT/repo/$package/"
+    done
+fi
+
+echo "Building $REMOTE_PROFILE runtime at $FEMX_REMOTE_HOST:$FEMX_REMOTE_PREFIX"
+remote_setup_command
 
 echo
-echo "Remote setup complete: $STM_WORKSTATION:$STM_CFD_PREFIX"
-echo "Recheck it later with: bash scripts/remote/setup.sh --check"
+echo "Remote $REMOTE_PROFILE setup complete: $FEMX_REMOTE_HOST:$FEMX_REMOTE_PREFIX"
+if [[ "$REMOTE_PROFILE" == "develop" ]]; then
+    echo "Recheck it later with: bash scripts/remote/setup.sh --develop --check"
+else
+    echo "Recheck it later with: bash scripts/remote/setup.sh --check"
+fi

@@ -18,7 +18,7 @@ fi
 resolve_case_path "$1"
 
 require_command ssh
-load_workstation_config
+load_remote_config
 require_command rsync
 
 LOCAL_RUNS="$CASE_ROOT/runs"
@@ -37,8 +37,8 @@ fi
 REMOTE
 
 mkdir -p "$LOCAL_RUNS"
-rsync -av --rsh "$RSYNC_SHELL" --rsync-path "$REMOTE_RSYNC_COMMAND" \
-    "$STM_WORKSTATION:$REMOTE_CASE_ROOT/runs/" "$LOCAL_RUNS/"
+rsync -av --rsh "$RSYNC_SHELL" --rsync-path "$FEMX_REMOTE_RSYNC" \
+    "$FEMX_REMOTE_HOST:$REMOTE_CASE_ROOT/runs/" "$LOCAL_RUNS/"
 
 echo
 echo "Downloaded results to: $LOCAL_RUNS"

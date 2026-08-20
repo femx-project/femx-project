@@ -29,7 +29,7 @@ SETUP_COMMAND="bash scripts/local/setup.sh"
 if [[ "$LOCAL_PROFILE" == "develop" ]]; then
     SETUP_COMMAND+=" --develop"
 fi
-MPI_PROCESSES="${2:-$STM_LOCAL_MPI_PROCESSES}"
+MPI_PROCESSES="${2:-$FEMX_LOCAL_MPI_PROCESSES}"
 if [[ ! "$MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
     die "MPI_PROCESSES must be a positive integer."
 fi
@@ -40,15 +40,15 @@ if [[ "$LOCAL_PROFILE" == "develop" ]]; then
     VERIFY_ARGS+=(--develop)
 fi
 bash "$SCRIPT_DIR/verify.sh" "${VERIFY_ARGS[@]}" "$CASE_FILE"
-if [[ ! -x "$STM_LOCAL_PREFIX/bin/mpiexec" ]]; then
-    die "Local MPI launcher is missing: $STM_LOCAL_PREFIX/bin/mpiexec
+if [[ ! -x "$FEMX_LOCAL_PREFIX/bin/mpiexec" ]]; then
+    die "Local MPI launcher is missing: $FEMX_LOCAL_PREFIX/bin/mpiexec
 Run: $SETUP_COMMAND"
 fi
 
 echo
 echo "Running $CASE_PATH locally with $MPI_PROCESSES MPI process(es)"
 echo "Press Ctrl+C to stop the calculation."
-"$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
+run_in_local_environment \
     mpiexec -n "$MPI_PROCESSES" femx-cfd run "$CASE_FILE"
 
 echo

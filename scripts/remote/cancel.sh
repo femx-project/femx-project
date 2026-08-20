@@ -18,38 +18,8 @@ fi
 resolve_case_path "$1"
 
 require_command ssh
-load_workstation_config
-if [[ "$STM_SCHEDULER" == "wsl-task" ]]; then
-    require_command python3
-fi
-
+load_remote_config
 REMOTE_JOB_DIR="$(remote_job_path)"
-
-# Stop the Windows task first so that a queued WSL job cannot start after the
-# Linux-side process check.
-if [[ "$STM_SCHEDULER" == "wsl-task" ]]; then
-    TASK_NAME="$(remote_ssh bash -s -- "$REMOTE_JOB_DIR" <<'REMOTE'
-set -euo pipefail
-if [[ -f "$1/job.task" ]]; then
-    cat "$1/job.task"
-fi
-REMOTE
-)"
-    if [[ -n "$TASK_NAME" ]]; then
-        POWERSHELL_SCRIPT=$(printf '%s\n' \
-            '$ErrorActionPreference = "Stop"' \
-            "\$task = Get-ScheduledTask -TaskName \"$TASK_NAME\" -ErrorAction SilentlyContinue" \
-            'if ($null -ne $task) {' \
-            "  Stop-ScheduledTask -TaskName \"$TASK_NAME\" -ErrorAction SilentlyContinue" \
-            "  Unregister-ScheduledTask -TaskName \"$TASK_NAME\" -Confirm:\$false" \
-            '}')
-        ENCODED_SCRIPT="$(python3 -c \
-            'import base64, sys; print(base64.b64encode(sys.argv[1].encode("utf-16le")).decode())' \
-            "$POWERSHELL_SCRIPT")"
-        ssh "${SSH_OPTION_ARGS[@]}" "$STM_WORKSTATION" \
-            powershell.exe -NoProfile -NonInteractive -EncodedCommand "$ENCODED_SCRIPT"
-    fi
-fi
 
 remote_ssh bash -s -- "$REMOTE_JOB_DIR" <<'REMOTE'
 set -euo pipefail
@@ -75,6 +45,6 @@ if [[ -f "$job_dir/job.pid" ]]; then
 fi
 
 printf '{"state":"cancelled"}\n' >"$job_dir/job.status"
-rm -f "$job_dir/job.pid" "$job_dir/job.task"
+rm -f "$job_dir/job.pid"
 echo "Cancelled: $job_dir"
 REMOTE

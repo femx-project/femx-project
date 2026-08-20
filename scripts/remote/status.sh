@@ -18,7 +18,7 @@ fi
 resolve_case_path "$1"
 
 require_command ssh
-load_workstation_config
+load_remote_config
 REMOTE_CASE_ROOT="$(remote_case_root)"
 REMOTE_JOB_DIR="$(remote_job_path)"
 
@@ -37,9 +37,6 @@ if [[ -f "$job_dir/job.status" ]]; then
     cat "$job_dir/job.status"
 else
     echo "Job status: unknown"
-fi
-if [[ -f "$job_dir/job.task" ]]; then
-    echo "Scheduler task: $(<"$job_dir/job.task")"
 fi
 
 shopt -s nullglob globstar

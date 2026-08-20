@@ -1,12 +1,14 @@
-name: stm-ii-lab
+name: femx-project
 channels:
   - conda-forge
+  - nodefaults
 dependencies:
   - python=3.12
   - numpy>=1.26
   - scipy>=1.9
   - pyside6>=6.8
   - vtk>=9.2
+  - viskores=1.1.1=cpu*
   - gmsh>=4.12
   - python-gmsh>=4.12
   - openmpi
@@ -15,8 +17,15 @@ dependencies:
   - h5py>=3.8
   - pyyaml>=6
   - threadpoolctl>=3.1
-  # CUDA 12.9 supports GCC through version 14.
-  - compilers=1.11
+  - suitesparse>=7
+  - cuda-version=12.9
+  - cuda-nvcc=12.9.86
+  - cuda-cudart-dev=12.9.79
+  - libcublas-dev=12.9.2.10
+  - libcusolver-dev=11.7.5.82
+  - libcusparse-dev=12.5.10.65
+  - gcc=13.4.0
+  - gxx=13.4.0
   - cmake
   - ninja
   - pkg-config

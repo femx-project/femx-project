@@ -17,8 +17,7 @@ fluid:
   rho: 1.0
   mu: 1.0e-2
 
-# Ten time steps are enough to validate the collection path without producing
-# a full training dataset. dt / h = 0.32 for U_lid = 1 and h = 1/64.
+# dt / h = 0.32 for U_lid = 1 and h = 1/64.
 time:
   dt: 5.0e-3
   end_time: 5.0e-2

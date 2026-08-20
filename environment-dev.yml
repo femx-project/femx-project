@@ -1,6 +1,7 @@
 name: femx-project-dev
 channels:
   - conda-forge
+  - nodefaults
 dependencies:
   - pytest>=8
   - pytest-qt>=4

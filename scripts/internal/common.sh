@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Shared helpers for local commands and workstation-control commands.
+# Shared helpers for local commands and balthasar210 remote commands.
 # Callers define LAB_ROOT before sourcing this file.
 
 die() {
@@ -69,117 +69,124 @@ resolve_case_path() {
 
 set_local_environment_defaults() {
     local profile="${1:-stable}"
-    local legacy_prefix="${STM_LOCAL_PREFIX:-}"
 
     if [[ "$profile" != "stable" && "$profile" != "develop" ]]; then
         die "Local profile must be stable or develop: $profile"
     fi
 
-    STM_LOCAL_CONDA="${STM_LOCAL_CONDA:-conda}"
-    STM_LOCAL_PROFILE="$profile"
+    FEMX_LOCAL_CONDA="${FEMX_LOCAL_CONDA:-conda}"
+    FEMX_LOCAL_PROFILE="$profile"
     if [[ "$profile" == "develop" ]]; then
-        STM_LOCAL_PREFIX="${STM_LOCAL_DEVELOP_PREFIX:-$LAB_ROOT/.conda-dev}"
+        FEMX_LOCAL_PREFIX="${FEMX_LOCAL_DEVELOP_PREFIX:-$LAB_ROOT/.conda-dev}"
     else
-        STM_LOCAL_PREFIX="${STM_LOCAL_STABLE_PREFIX:-${legacy_prefix:-$LAB_ROOT/.conda}}"
+        FEMX_LOCAL_PREFIX="${FEMX_LOCAL_STABLE_PREFIX:-$LAB_ROOT/.conda}"
     fi
 
-    if [[ "$STM_LOCAL_PREFIX" != /* || "$STM_LOCAL_PREFIX" == "/" ]]; then
-        die "STM_LOCAL_PREFIX must be a safe absolute path other than /."
+    if [[ "$FEMX_LOCAL_PREFIX" != /* || "$FEMX_LOCAL_PREFIX" == "/" ]]; then
+        die "FEMX_LOCAL_PREFIX must be a safe absolute path other than /."
     fi
 
     # Make locally installed tools available without activating the environment.
-    if [[ -d "$STM_LOCAL_PREFIX/bin" ]]; then
-        PATH="$STM_LOCAL_PREFIX/bin:$PATH"
+    if [[ -d "$FEMX_LOCAL_PREFIX/bin" ]]; then
+        PATH="$FEMX_LOCAL_PREFIX/bin:$PATH"
     fi
 }
 
 load_local_config() {
     local profile="${1:-stable}"
 
-    # Keep accepting local overrides in workstation.env for compatibility. The
-    # file is optional because local commands do not need workstation settings.
-    local config="$LAB_ROOT/workstation.env"
-    if [[ -f "$config" ]]; then
-        # shellcheck disable=SC1090
-        source "$config"
-    fi
     set_local_environment_defaults "$profile"
-    STM_LOCAL_MPI_PROCESSES="${STM_LOCAL_MPI_PROCESSES:-1}"
-    if [[ ! "$STM_LOCAL_MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
-        die "STM_LOCAL_MPI_PROCESSES must be a positive integer."
+    FEMX_LOCAL_MPI_PROCESSES="${FEMX_LOCAL_MPI_PROCESSES:-1}"
+    FEMX_LOCAL_BUILD_JOBS="${FEMX_LOCAL_BUILD_JOBS:-$(nproc)}"
+    if [[ ! "$FEMX_LOCAL_MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
+        die "FEMX_LOCAL_MPI_PROCESSES must be a positive integer."
+    fi
+    if [[ ! "$FEMX_LOCAL_BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+        die "FEMX_LOCAL_BUILD_JOBS must be a positive integer."
     fi
 }
 
 require_local_conda() {
-    if [[ "$STM_LOCAL_CONDA" == */* ]]; then
-        if [[ ! -x "$STM_LOCAL_CONDA" ]]; then
-            die "Local Conda executable not found: $STM_LOCAL_CONDA"
+    if [[ "$FEMX_LOCAL_CONDA" == */* ]]; then
+        if [[ ! -x "$FEMX_LOCAL_CONDA" ]]; then
+            die "Local Conda executable not found: $FEMX_LOCAL_CONDA"
         fi
     else
-        require_command "$STM_LOCAL_CONDA"
+        require_command "$FEMX_LOCAL_CONDA"
     fi
 }
 
-load_workstation_config() {
-    local config="$LAB_ROOT/workstation.env"
+run_in_local_environment() {
+    "$FEMX_LOCAL_CONDA" run --no-capture-output \
+        --prefix "$FEMX_LOCAL_PREFIX" \
+        env -u CUDA_HOME -u CUDA_PATH -u CUDACXX -u CUDAHOSTCXX \
+        LD_LIBRARY_PATH="$FEMX_LOCAL_PREFIX/lib" "$@"
+}
+
+load_remote_config() {
+    local profile="${1:-stable}"
+    local config="$LAB_ROOT/remote.env"
+
+    if [[ "$profile" != "stable" && "$profile" != "develop" ]]; then
+        die "Remote profile must be stable or develop: $profile"
+    fi
     if [[ ! -f "$config" ]]; then
-        die "Missing workstation settings: $config
-Create it with: cp workstation.example.env workstation.env"
+        die "Missing remote settings: $config"
     fi
 
     # shellcheck disable=SC1090
     source "$config"
-    : "${STM_WORKSTATION:?Set STM_WORKSTATION in workstation.env}"
-    : "${STM_REMOTE_ROOT:?Set STM_REMOTE_ROOT in workstation.env}"
-    : "${STM_CFD_PREFIX:?Set STM_CFD_PREFIX in workstation.env}"
+    : "${FEMX_REMOTE_HOST:?Set FEMX_REMOTE_HOST in remote.env}"
+    : "${FEMX_REMOTE_ROOT:?Set FEMX_REMOTE_ROOT in remote.env}"
+    : "${FEMX_REMOTE_CONDA:?Set FEMX_REMOTE_CONDA in remote.env}"
 
-    STM_SSH_OPTIONS="${STM_SSH_OPTIONS:-}"
-    STM_COMMAND_PREFIX="${STM_COMMAND_PREFIX:-}"
-    STM_REMOTE_RSYNC="${STM_REMOTE_RSYNC:-/usr/bin/rsync}"
-    STM_REMOTE_CONDA="${STM_REMOTE_CONDA:-}"
-    STM_SCHEDULER="${STM_SCHEDULER:-direct}"
-    STM_MPI_PROCESSES="${STM_MPI_PROCESSES:-1}"
-    set_local_environment_defaults
+    FEMX_REMOTE_PROFILE="$profile"
+    FEMX_REMOTE_SSH_OPTIONS="${FEMX_REMOTE_SSH_OPTIONS:-}"
+    FEMX_REMOTE_RSYNC="${FEMX_REMOTE_RSYNC:-/usr/bin/rsync}"
+    FEMX_REMOTE_CUDA_ARCHITECTURES="${FEMX_REMOTE_CUDA_ARCHITECTURES:-86}"
+    FEMX_REMOTE_BUILD_JOBS="${FEMX_REMOTE_BUILD_JOBS:-8}"
+    FEMX_REMOTE_MPI_PROCESSES="${FEMX_REMOTE_MPI_PROCESSES:-1}"
+    if [[ "$profile" == "develop" ]]; then
+        FEMX_REMOTE_PREFIX="$FEMX_REMOTE_ROOT/.conda-dev"
+    else
+        FEMX_REMOTE_PREFIX="$FEMX_REMOTE_ROOT/.conda"
+    fi
 
-    if [[ "$STM_REMOTE_ROOT" != /* || "$STM_REMOTE_ROOT" == "/" ]]; then
-        die "STM_REMOTE_ROOT must be a safe absolute path other than /."
+    if [[ "$FEMX_REMOTE_ROOT" != /* || "$FEMX_REMOTE_ROOT" == "/" ]]; then
+        die "FEMX_REMOTE_ROOT must be a safe absolute path other than /."
     fi
-    if [[ "$STM_CFD_PREFIX" != /* || "$STM_CFD_PREFIX" == "/" ]]; then
-        die "STM_CFD_PREFIX must be a safe absolute path other than /."
-    fi
-    if [[ "$STM_REMOTE_ROOT" =~ [[:space:]] || "$STM_CFD_PREFIX" =~ [[:space:]] ]]; then
+    if [[ "$FEMX_REMOTE_ROOT" =~ [[:space:]] ]]; then
         die "Remote paths must not contain whitespace."
     fi
-    if [[ ! "$STM_MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
-        die "STM_MPI_PROCESSES must be a positive integer."
+    if [[ "$FEMX_REMOTE_CONDA" != /* || "$FEMX_REMOTE_CONDA" == "/" ]]; then
+        die "FEMX_REMOTE_CONDA must be an absolute executable path."
     fi
-    if [[ "$STM_SCHEDULER" != "direct" && "$STM_SCHEDULER" != "wsl-task" ]]; then
-        die "STM_SCHEDULER must be direct or wsl-task."
+    if [[ ! "$FEMX_REMOTE_MPI_PROCESSES" =~ ^[1-9][0-9]*$ ]]; then
+        die "FEMX_REMOTE_MPI_PROCESSES must be a positive integer."
     fi
-    if [[ "$STM_SCHEDULER" == "wsl-task" ]]; then
-        : "${STM_WSL_DISTRIBUTION:?Set STM_WSL_DISTRIBUTION in workstation.env}"
-        : "${STM_WSL_USER:?Set STM_WSL_USER in workstation.env}"
+    if [[ ! "$FEMX_REMOTE_BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
+        die "FEMX_REMOTE_BUILD_JOBS must be a positive integer."
+    fi
+    if [[ ! "$FEMX_REMOTE_CUDA_ARCHITECTURES" =~ ^[0-9]+(;[0-9]+)*$ ]]; then
+        die "FEMX_REMOTE_CUDA_ARCHITECTURES must be CUDA architecture numbers."
     fi
 
-    read -r -a SSH_OPTION_ARGS <<<"$STM_SSH_OPTIONS"
-    read -r -a COMMAND_PREFIX_ARGS <<<"$STM_COMMAND_PREFIX"
-    RSYNC_SHELL="ssh${STM_SSH_OPTIONS:+ $STM_SSH_OPTIONS}"
-    REMOTE_RSYNC_COMMAND="${STM_COMMAND_PREFIX:+$STM_COMMAND_PREFIX }$STM_REMOTE_RSYNC"
+    read -r -a SSH_OPTION_ARGS <<<"$FEMX_REMOTE_SSH_OPTIONS"
+    RSYNC_SHELL="ssh${FEMX_REMOTE_SSH_OPTIONS:+ $FEMX_REMOTE_SSH_OPTIONS}"
 }
 
 remote_ssh() {
-    ssh "${SSH_OPTION_ARGS[@]}" "$STM_WORKSTATION" \
-        "${COMMAND_PREFIX_ARGS[@]}" "$@"
+    ssh "${SSH_OPTION_ARGS[@]}" "$FEMX_REMOTE_HOST" "$@"
 }
 
 remote_case_root() {
-    printf '%s/cases/%s\n' "$STM_REMOTE_ROOT" "$CASE_ROOT_NAME"
+    printf '%s/cases/%s\n' "$FEMX_REMOTE_ROOT" "$CASE_ROOT_NAME"
 }
 
 remote_case_file() {
-    printf '%s/cases/%s\n' "$STM_REMOTE_ROOT" "$CASE_RELATIVE_FILE"
+    printf '%s/cases/%s\n' "$FEMX_REMOTE_ROOT" "$CASE_RELATIVE_FILE"
 }
 
 remote_job_path() {
-    printf '%s/.jobs/%s\n' "$STM_REMOTE_ROOT" "$CASE_JOB_RELATIVE"
+    printf '%s/.jobs/%s\n' "$FEMX_REMOTE_ROOT" "$CASE_JOB_RELATIVE"
 }

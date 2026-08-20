@@ -20,10 +20,9 @@ SETUP_COMMAND="bash scripts/local/setup.sh"
 if [[ "$LOCAL_PROFILE" == "develop" ]]; then
     SETUP_COMMAND+=" --develop"
 fi
-if [[ ! -x "$STM_LOCAL_PREFIX/bin/femx-studio" ]]; then
-    die "Local Studio runtime is missing: $STM_LOCAL_PREFIX/bin/femx-studio
+if [[ ! -x "$FEMX_LOCAL_PREFIX/bin/femx-studio" ]]; then
+    die "Local Studio runtime is missing: $FEMX_LOCAL_PREFIX/bin/femx-studio
 Run: $SETUP_COMMAND"
 fi
 
-exec "$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
-    femx-studio "$@"
+run_in_local_environment femx-studio "$@"

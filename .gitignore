@@ -1,7 +1,5 @@
 /repo/
 
-/workstation.env
-
 /cases/**/geometry/
 /cases/**/project/
 /cases/**/mesh/*

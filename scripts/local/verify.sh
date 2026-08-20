@@ -29,16 +29,14 @@ SETUP_COMMAND="bash scripts/local/setup.sh"
 if [[ "$LOCAL_PROFILE" == "develop" ]]; then
     SETUP_COMMAND+=" --develop"
 fi
-if [[ ! -x "$STM_LOCAL_PREFIX/bin/femx-cfd" ]]; then
-    die "Local CFD runtime is missing: $STM_LOCAL_PREFIX/bin/femx-cfd
+if [[ ! -x "$FEMX_LOCAL_PREFIX/bin/femx-cfd" ]]; then
+    die "Local CFD runtime is missing: $FEMX_LOCAL_PREFIX/bin/femx-cfd
 Run: $SETUP_COMMAND"
 fi
 
 echo "Checking case, mesh, Reynolds estimate, and inlet CFL estimate locally"
-"$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
-    femx-cfd validate "$CASE_FILE"
-"$STM_LOCAL_CONDA" run --no-capture-output --prefix "$STM_LOCAL_PREFIX" \
-    femx-cfd inspect "$CASE_FILE"
+run_in_local_environment femx-cfd validate "$CASE_FILE"
+run_in_local_environment femx-cfd inspect "$CASE_FILE"
 
 echo
 echo "Local verification complete: $CASE_PATH"
