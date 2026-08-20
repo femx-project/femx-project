@@ -18,9 +18,9 @@ usage() {
 
 select_source_profile() {
     if [[ "$FEMX_LOCAL_PROFILE" == "develop" ]]; then
-        SOURCE_ROOT="$LAB_ROOT/repo/dev"
+        SOURCE_ROOT="$LAB_ROOT/sources/dev"
     else
-        SOURCE_ROOT="$LAB_ROOT/repo/release"
+        SOURCE_ROOT="$LAB_ROOT/sources/release"
     fi
     RESOLVE_SOURCE="$SOURCE_ROOT/resolve"
 }
