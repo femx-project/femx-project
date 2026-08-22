@@ -41,7 +41,7 @@ fi
 REMOTE_CASE_FILE="$(remote_case_file)"
 REMOTE_JOB_DIR="$(remote_job_path)"
 REMOTE_RUNNER="$REMOTE_JOB_DIR/run.sh"
-LOCAL_RUNNER="$SCRIPT_DIR/../internal/run-job.sh"
+LOCAL_RUNNER="$SCRIPT_DIR/../internal/run-remote.sh"
 
 RSYNC_ARGS=(-av --rsh "$RSYNC_SHELL" --rsync-path "$FEMX_REMOTE_RSYNC")
 rsync "${RSYNC_ARGS[@]}" "$LOCAL_RUNNER" \
