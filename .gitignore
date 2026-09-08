@@ -1,4 +1,5 @@
 /sources/
+/.agents/workspace/
 
 /cases/**/geometry/
 /cases/**/project/

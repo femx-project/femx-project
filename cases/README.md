@@ -10,7 +10,7 @@ cases/<physical-problem>/
 ```
 
 Each study YAML is a complete `femx-cfd` case that can be validated and run on
-its own. 
+its own.
 
 Pass the exact YAML file to the project scripts, for example:
 
@@ -20,3 +20,9 @@ bash scripts/local/verify.sh \
 bash scripts/local/run.sh \
   cases/2d-cavity/studies/linear-solver/re100-collect.yaml 1
 ```
+
+For CPU/GPU comparisons, use the studies under
+[`2d-cavity/studies/solver-comparison/`](2d-cavity/studies/solver-comparison/)
+and [`3d-vessel/studies/solver-comparison/`](3d-vessel/studies/solver-comparison/).
+Run `resolve-cpu`, `resolve-cuda`, and `petsc-serial` with one MPI process;
+record the process count explicitly for `petsc-mpi`.

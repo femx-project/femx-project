@@ -1,13 +1,16 @@
 // Two-dimensional unit-square lid-driven cavity.
 //
-// The 65 nodes on each edge produce a uniform 64 x 64 grid split into
+// The default 65 nodes on each edge produce a uniform 64 x 64 grid split into
 // first-order triangles. Reynolds number is set by a study YAML file, not by
 // this geometry file.
+// Override resolution with gmsh -setnumber nodes_per_edge 129, for example.
 
 SetFactory("Built-in");
 
 length = 1.0;
-nodes_per_edge = 65;
+If (!Exists(nodes_per_edge))
+  nodes_per_edge = 65;
+EndIf
 
 Point(1) = {-0.5 * length, -0.5 * length, 0.0};
 Point(2) = { 0.5 * length, -0.5 * length, 0.0};

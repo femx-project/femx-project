@@ -17,7 +17,7 @@ fluid:
 
 time:
   dt: 2.0e-3
-  end_time: 5.0
+  end_time: 6.0
 
 solver:
   platform: cuda
@@ -40,7 +40,7 @@ boundary_conditions:
     waveform:
       kind: uniform
       value: 1.0
-    period: 5.0
+    period: 6.0
   - boundary: wall
     kind: velocity
     source: analytic
